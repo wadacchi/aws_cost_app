@@ -1,0 +1,80 @@
+# 07. CI/CD・運用設計
+
+## 1. ブランチ戦略
+
+- `main` に PR でマージする（直接 push しない）。
+- `main` へのマージで dev に自動反映。prod は GitHub Environments の承認後に反映。
+
+## 2. ワークフロー
+
+| ワークフロー | トリガー | 内容 |
+|---|---|---|
+| `backend-ci` | PR（`backend/**`） | ruff、mypy、pytest |
+| `frontend-ci` | PR（`frontend/**`） | lint、型チェック、ビルド |
+| `infra-plan` | PR（`infra/**`） | fmt -check、validate、tflint、plan。結果を PR にコメント |
+| `infra-apply` | main へのマージ（`infra/**`） | plan を保存し、Environment の承認後に apply |
+| `app-deploy` | main へのマージ（`backend/**`） | 下記のデプロイ手順 |
+| `frontend-deploy` | main へのマージ（`frontend/**`） | ビルド → S3 同期 → CloudFront の invalidation |
+
+前回の反省から、次を守る。
+
+- `terraform fmt` の失敗は CI の失敗にする（`continue-on-error` を使わない）。
+- `apply -auto-approve` を push で直接実行しない。保存した plan ファイルを承認後に apply する。
+- AWS 認証は OIDC のみ。アクセスキーを GitHub Secrets に置かない。
+
+## 3. アプリのデプロイ手順（app-deploy）
+
+```mermaid
+flowchart LR
+    A[テスト] --> B[イメージ build<br/>linux/arm64]
+    B --> C[ECR push<br/>tag = git SHA]
+    C --> D[新タスク定義を登録]
+    D --> E[migrate を RunTask<br/>終了コードを確認]
+    E -->|成功| F[API サービス更新]
+    E -->|失敗| X[中止して通知]
+    F --> G[安定待ち<br/>失敗時は自動ロールバック]
+```
+
+- イメージタグは git SHA。`latest` は使わない。
+- マイグレーションは後方互換を保つ（カラム削除は 2 回のデプロイに分ける）。
+- ingest タスク定義も同じイメージに更新する。
+
+## 4. 監視・アラート
+
+通知先: SNS → メール。
+
+| 対象 | 条件（初期値） |
+|---|---|
+| ALB | ターゲットの 5xx が 5 分間で 5 回以上 |
+| ALB | 正常なターゲット数が 0 |
+| ECS | API サービスの実行中タスク数が desired 未満の状態が 5 分継続 |
+| RDS | 空きストレージ 2 GB 未満、CPU 80% 超が 15 分継続 |
+| 取り込み | ingest タスクが非 0 で終了（EventBridge のタスク状態変更イベント） |
+| 取り込み | 26 時間以上成功していない（アプリがカスタムメトリクスを出す） |
+| Bedrock | 1 日の呼び出し回数・トークン数が閾値超過 |
+| Budgets | 月額予算の 80% / 100% |
+
+### ログ
+
+- アプリは JSON 形式の構造化ログを出す（リクエスト ID、ユーザー ID、処理時間）。
+- Bedrock 呼び出しはモデル ID、トークン数、処理時間をログに出す。プロンプト本文は出さない。
+
+## 5. 運用手順
+
+| 作業 | 手順 |
+|---|---|
+| 手動取り込み | 画面の「取り込み」ボタン（admin）、または `make ingest ENV=dev` |
+| DB に接続 | `make db-tunnel ENV=dev`（ECS Exec / SSM ポートフォワード） |
+| コンテナに入る | `make exec ENV=dev` |
+| ロールバック | 前の SHA で `app-deploy` を再実行（workflow_dispatch） |
+| dev の停止 / 起動 | Scheduler で自動。手動は `make dev-stop` / `make dev-start` |
+| dev の削除 | `make destroy ENV=dev` |
+
+`Makefile` にコマンドを集約し、README に CLI を長々と書かない。
+
+## 6. 障害時の確認順
+
+1. CloudWatch アラームの通知内容
+2. ECS サービスのイベント（タスクの停止理由）
+3. CloudWatch Logs（リクエスト ID で検索）
+4. `ingest_jobs` テーブルの `status` と `error`
