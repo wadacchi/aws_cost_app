@@ -1,7 +1,9 @@
 # 04. API設計
 
 - ベースパス: `/api/v1`
-- 認証: `Authorization: Bearer <Cognito ID トークン>`（`/health` を除く）
+- 認証: `Authorization: Bearer <Cognito アクセストークン>`（`/health` を除く）
+  - API は JWKS で署名を検証し、`iss`（User Pool）、`client_id`、`token_use = access`、有効期限を確認する。
+  - 権限は `cognito:groups` で判定する。`admin` グループなら admin、それ以外は viewer。
 - 形式: JSON（チャットの回答のみ SSE）
 - 仕様書: FastAPI が生成する OpenAPI（`/api/docs`）。prod では無効化するか管理者のみに制限する。
 

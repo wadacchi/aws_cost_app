@@ -1,0 +1,10 @@
+aws_profile = "swada-dev-admin"
+
+github_owner = "wadacchi"
+github_repo  = "aws_cost_app"
+
+environments = {
+  dev = {
+    hosted_zone_name = "dev.swada-test-domain.com"
+  }
+}

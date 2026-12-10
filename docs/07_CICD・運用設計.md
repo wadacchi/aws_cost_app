@@ -69,8 +69,31 @@ flowchart LR
 | ロールバック | 前の SHA で `app-deploy` を再実行（workflow_dispatch） |
 | dev の停止 / 起動 | Scheduler で自動。手動は `make dev-stop` / `make dev-start` |
 | dev の削除 | `make destroy ENV=dev` |
+| ユーザーの招待 | `make invite ENV=dev EMAIL=<メール> GROUP=viewer`（下記） |
+| ユーザーの無効化 | `make disable-user ENV=dev EMAIL=<メール>` |
 
 `Makefile` にコマンドを集約し、README に CLI を長々と書かない。
+
+### ユーザーの招待（管理者のみ）
+
+`make invite` の中身は次の 2 コマンド。User Pool ID は Terraform の出力から取得する。
+
+```bash
+POOL_ID=$(terraform -chdir=infra/envs/dev output -raw cognito_user_pool_id)
+
+aws cognito-idp admin-create-user --user-pool-id "$POOL_ID" \
+  --username "$EMAIL" \
+  --user-attributes Name=email,Value="$EMAIL" Name=email_verified,Value=true \
+  --desired-delivery-mediums EMAIL
+
+aws cognito-idp admin-add-user-to-group --user-pool-id "$POOL_ID" \
+  --username "$EMAIL" --group-name "$GROUP"
+```
+
+- 相手には仮パスワード付きの招待メールが届き、初回ログイン時にパスワードを変更する。
+- 最初の管理者（自分）も、apply 後に同じ手順で `GROUP=admin` として作成する。
+- Cognito のコンソール（ユーザープール →「ユーザーを作成」→「グループ」に追加）でも同じことができる。
+- 権限の変更はグループの付け替えで行う。反映は次回のトークン更新時（最大 1 時間）。
 
 ## 6. 障害時の確認順
 
