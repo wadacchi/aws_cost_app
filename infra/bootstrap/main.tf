@@ -17,7 +17,8 @@ locals {
   account_id = data.aws_caller_identity.current.account_id
   partition  = data.aws_partition.current.partition
 
-  github_repo_full = "${var.github_owner}/${var.github_repo}"
+  # GitHub の immutable subject 形式。名前の後ろに数値 ID が付く（リポジトリの改名・再作成で別物と取り違えない）
+  github_sub_prefix = "repo:${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}"
 
   # CloudFront 用の ACM / WAF は us-east-1。IAM / Route 53 / CloudFront などのグローバルサービスも us-east-1 として評価される
   allowed_regions = distinct([var.region, "us-east-1"])

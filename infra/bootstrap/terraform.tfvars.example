@@ -3,6 +3,10 @@ aws_profile = "swada-dev-admin"
 github_owner = "wadacchi"
 github_repo  = "aws_cost_app"
 
+# curl -s https://api.github.com/repos/wadacchi/aws_cost_app | jq '{id, owner_id: .owner.id}'
+github_owner_id = 7830766
+github_repo_id  = 1491185964
+
 environments = {
   dev = {
     hosted_zone_name = "dev.swada-test-domain.com"

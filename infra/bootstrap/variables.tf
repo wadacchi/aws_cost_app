@@ -26,6 +26,16 @@ variable "github_repo" {
   type        = string
 }
 
+variable "github_owner_id" {
+  description = "GitHub のオーナーの数値 ID（https://api.github.com/repos/<owner>/<repo> の owner.id）"
+  type        = number
+}
+
+variable "github_repo_id" {
+  description = "GitHub のリポジトリの数値 ID（https://api.github.com/repos/<owner>/<repo> の id）"
+  type        = number
+}
+
 variable "environments" {
   description = "環境ごとの設定。キーが環境名（dev など）"
   type = map(object({
