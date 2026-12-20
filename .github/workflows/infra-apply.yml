@@ -1,0 +1,82 @@
+name: infra-apply
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infra/envs/**"
+      - "infra/modules/**"
+      - ".terraform-version"
+  workflow_dispatch:
+    inputs:
+      env:
+        description: "Environment"
+        type: choice
+        options: [dev]
+        default: dev
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    name: apply (${{ matrix.env }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('["{0}"]', inputs.env)) || fromJSON('["dev"]') }}
+    # GitHub Environment の承認後に実行される。OIDC の sub は environment:<env>-infra になる
+    environment: ${{ matrix.env }}-infra
+    concurrency:
+      group: infra-apply-${{ matrix.env }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: infra/envs/${{ matrix.env }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read Terraform version
+        id: tfver
+        working-directory: .
+        run: echo "version=$(cat .terraform-version)" >> "$GITHUB_OUTPUT"
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ steps.tfver.outputs.version }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-northeast-1
+
+      - name: terraform init
+        run: terraform init -input=false -backend-config=backend.hcl
+
+      - name: terraform plan
+        id: plan
+        run: |
+          set +e
+          terraform plan -input=false -no-color -lock-timeout=60s -detailed-exitcode -out=tfplan
+          code=$?
+          set -e
+          echo "exitcode=${code}" >> "$GITHUB_OUTPUT"
+          if [ "${code}" -eq 1 ]; then exit 1; fi
+
+      - name: terraform apply
+        if: steps.plan.outputs.exitcode == '2'
+        run: terraform apply -input=false -no-color -lock-timeout=60s tfplan
+
+      - name: Summary
+        if: always()
+        run: |
+          case "${{ steps.plan.outputs.exitcode }}" in
+            0) echo "### ${{ matrix.env }}: No changes" >> "$GITHUB_STEP_SUMMARY" ;;
+            2) echo "### ${{ matrix.env }}: Applied" >> "$GITHUB_STEP_SUMMARY" ;;
+            *) echo "### ${{ matrix.env }}: Failed" >> "$GITHUB_STEP_SUMMARY" ;;
+          esac

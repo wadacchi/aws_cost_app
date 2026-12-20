@@ -22,6 +22,34 @@
 - `apply -auto-approve` を push で直接実行しない。保存した plan ファイルを承認後に apply する。
 - AWS 認証は OIDC のみ。アクセスキーを GitHub Secrets に置かない。
 
+### 2.1 infra-plan / infra-apply の詳細
+
+| 項目 | infra-plan（`.github/workflows/infra-plan.yml`） | infra-apply（`.github/workflows/infra-apply.yml`） |
+|---|---|---|
+| トリガー | main への PR（`infra/**` などの変更時） | main への push（`infra/envs/**`、`infra/modules/**`）、手動実行 |
+| IAM ロール | `aws-cost-analyzer-gha-plan`（ReadOnly） | `aws-cost-analyzer-gha-apply-dev` |
+| OIDC の sub | `repo:wadacchi/aws_cost_app:pull_request` | `repo:wadacchi/aws_cost_app:environment:dev-infra` |
+| 内容 | fmt / validate / tflint → plan → PR にコメント（同じコメントを更新） | 承認待ち → plan → 変更があれば apply |
+| フォークからの PR | plan ジョブを実行しない（AWS の認証を渡さない） | 対象外 |
+| 同時実行 | 同じ PR の古い実行をキャンセル | 環境ごとに 1 つずつ（キャンセルしない） |
+
+- Terraform のバージョンは `.terraform-version` から読む（ローカルの tenv と同じ）。
+- `infra/bootstrap` は CI で fmt / validate / tflint のみ行い、apply はローカルで行う。
+
+### 2.2 GitHub リポジトリの設定（初回のみ）
+
+リポジトリ: `wadacchi/aws_cost_app`（パブリック）
+
+| 設定箇所 | 設定 |
+|---|---|
+| Settings → Secrets and variables → Actions → Variables | `AWS_PLAN_ROLE_ARN` = `arn:aws:iam::682236933002:role/aws-cost-analyzer-gha-plan` |
+| Settings → Environments → `dev-infra` | Required reviewers に自分を追加。Deployment branches は `main` のみ。Variable `AWS_ROLE_ARN` = `arn:aws:iam::682236933002:role/aws-cost-analyzer-gha-apply-dev` |
+| Settings → Environments → `dev` | Deployment branches は `main` のみ。Variable `AWS_ROLE_ARN` = `arn:aws:iam::682236933002:role/aws-cost-analyzer-gha-deploy-dev` |
+| Settings → Rules → Rulesets（`main`） | PR 必須、ステータスチェック必須（`fmt / validate / tflint`、`plan (dev)`）、force push 禁止、削除禁止 |
+| Settings → Actions → General | 「Fork pull request workflows from outside collaborators」を「Require approval for all outside collaborators」にする |
+
+ロール ARN は秘密情報ではないため Secrets ではなく Variables に置く。
+
 ## 3. アプリのデプロイ手順（app-deploy）
 
 ```mermaid
