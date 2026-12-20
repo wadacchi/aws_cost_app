@@ -1,9 +1,9 @@
 locals {
-  oidc_sub_plan = "repo:${local.github_repo_full}:pull_request"
+  oidc_sub_plan = "${local.github_sub_prefix}:pull_request"
 
   # GitHub Environments の名前。infra の apply とアプリのデプロイで分ける
-  oidc_sub_apply  = { for env, _ in var.environments : env => "repo:${local.github_repo_full}:environment:${env}-infra" }
-  oidc_sub_deploy = { for env, _ in var.environments : env => "repo:${local.github_repo_full}:environment:${env}" }
+  oidc_sub_apply  = { for env, _ in var.environments : env => "${local.github_sub_prefix}:environment:${env}-infra" }
+  oidc_sub_deploy = { for env, _ in var.environments : env => "${local.github_sub_prefix}:environment:${env}" }
 
   workload_role_arn_prefix   = { for env, _ in var.environments : env => "arn:${local.partition}:iam::${local.account_id}:role/${var.project}-${env}-" }
   workload_policy_arn_prefix = { for env, _ in var.environments : env => "arn:${local.partition}:iam::${local.account_id}:policy/${var.project}-${env}-" }

@@ -28,13 +28,14 @@
 |---|---|---|
 | トリガー | main への PR（`infra/**` などの変更時） | main への push（`infra/envs/**`、`infra/modules/**`）、手動実行 |
 | IAM ロール | `aws-cost-analyzer-gha-plan`（ReadOnly） | `aws-cost-analyzer-gha-apply-dev` |
-| OIDC の sub | `repo:wadacchi/aws_cost_app:pull_request` | `repo:wadacchi/aws_cost_app:environment:dev-infra` |
+| OIDC の sub | `repo:wadacchi@7830766/aws_cost_app@1491185964:pull_request` | `repo:wadacchi@7830766/aws_cost_app@1491185964:environment:dev-infra` |
 | 内容 | fmt / validate / tflint → plan → PR にコメント（同じコメントを更新） | 承認待ち → plan → 変更があれば apply |
 | フォークからの PR | plan ジョブを実行しない（AWS の認証を渡さない） | 対象外 |
 | 同時実行 | 同じ PR の古い実行をキャンセル | 環境ごとに 1 つずつ（キャンセルしない） |
 
 - Terraform のバージョンは `.terraform-version` から読む（ローカルの tenv と同じ）。
 - `infra/bootstrap` は CI で fmt / validate / tflint のみ行い、apply はローカルで行う。
+- このリポジトリは GitHub の immutable subject 形式（`use_immutable_subject: true`）のため、OIDC の sub に数値 ID が付く（`repo:<owner>@<owner_id>/<repo>@<repo_id>:...`）。信頼ポリシーもこの形式で書く。現在の形式は `https://api.github.com/repos/wadacchi/aws_cost_app/actions/oidc/customization/sub` で確認できる。
 
 ### 2.2 GitHub リポジトリの設定（初回のみ）
 
