@@ -69,6 +69,20 @@ ACM の DNS 検証は `aws_acm_certificate`（us-east-1 provider）、`aws_route
 
 切り替えは `var.ecs_in_public_subnet` と `var.enable_nat_gateway` で行う。
 
+### サブネット（dev）
+
+| サブネット | AZ | CIDR | 配置するもの |
+|---|---|---|---|
+| public-1a | ap-northeast-1a | 10.20.0.0/24 | ECS（dev のみ） |
+| public-1c | ap-northeast-1c | 10.20.1.0/24 | ECS（dev のみ） |
+| private-1a | ap-northeast-1a | 10.20.10.0/24 | RDS、内部 ALB |
+| private-1c | ap-northeast-1c | 10.20.11.0/24 | RDS、内部 ALB |
+
+- ルートテーブルは Public 用（0.0.0.0/0 → IGW）と Private 用（dev は外向きルートなし）の 2 つ。
+- デフォルト SG はルールを空にし、使わせない。
+- Public Subnet の `map_public_ip_on_launch` は false。パブリック IP は ECS の `assign_public_ip` で明示的に付ける。
+- VPC フローログは MVP では作らない。CloudWatch Logs に送る IAM ロールに `logs:DescribeLogGroups` が必要で、bootstrap のバウンダリに含まれていないため。monitoring モジュールを作るときに、バウンダリの更新とあわせて検討する。
+
 Interface 型 VPC Endpoint は、必要数（ECR api/dkr、Logs、Secrets Manager、Bedrock Runtime、ECS 関連）を考えると NAT より高くなるため MVP では使わない。Cost Explorer の VPC Endpoint の有無は構築時に確認する。
 
 ### セキュリティグループ
